@@ -37,7 +37,7 @@ create index if not exists launch_projects_published_created_idx
   on public.launch_projects (created_at desc)
   where status = 'published';
 
--- Keep timestamps authoritative even when writes come from SQL or trusted services.
+-- Timestamp trigger is invoker-only and is not an RPC endpoint.
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
@@ -59,8 +59,11 @@ create trigger launch_projects_set_updated_at
   before update on public.launch_projects
   for each row execute function public.set_updated_at();
 
--- Create a minimal profile for each new Auth user without trusting user-editable metadata.
-create or replace function public.handle_new_auth_user()
+-- Keep privileged trigger code in a non-exposed schema.
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+
+create or replace function private.handle_new_auth_user()
 returns trigger
 language plpgsql
 security definer
@@ -77,14 +80,18 @@ $$;
 drop trigger if exists on_auth_user_created_mintos on auth.users;
 create trigger on_auth_user_created_mintos
   after insert on auth.users
-  for each row execute function public.handle_new_auth_user();
+  for each row execute function private.handle_new_auth_user();
 
--- These functions are trigger-only; callers cannot invoke them as RPC functions.
+-- Trigger functions are not callable as RPC functions.
 revoke all on function public.set_updated_at() from public, anon, authenticated;
-revoke all on function public.handle_new_auth_user() from public, anon, authenticated;
+revoke all on function private.handle_new_auth_user() from public, anon, authenticated;
 
 alter table public.profiles enable row level security;
 alter table public.launch_projects enable row level security;
+
+-- Remove any project-level default grants, then grant only required client operations.
+revoke all on table public.profiles from anon, authenticated;
+revoke all on table public.launch_projects from anon, authenticated;
 
 -- Profiles expose only public profile fields; never add email or private auth data here.
 drop policy if exists "Profiles are readable" on public.profiles;
@@ -97,14 +104,14 @@ drop policy if exists "Users insert own profile" on public.profiles;
 create policy "Users insert own profile"
   on public.profiles for insert
   to authenticated
-  with check (auth.uid() = user_id);
+  with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users update own profile" on public.profiles;
 create policy "Users update own profile"
   on public.profiles for update
   to authenticated
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 
 -- Published projects are public; drafts and archived records are owner-only.
 -- Owner updates are draft-only. Publishing/archiving must be a trusted server workflow.
@@ -112,22 +119,22 @@ drop policy if exists "Published projects or owner can read" on public.launch_pr
 create policy "Published projects or owner can read"
   on public.launch_projects for select
   to anon, authenticated
-  using (status = 'published' or auth.uid() = owner_id);
+  using (status = 'published' or (select auth.uid()) = owner_id);
 
 drop policy if exists "Owners create projects" on public.launch_projects;
 create policy "Owners create projects"
   on public.launch_projects for insert
   to authenticated
-  with check (auth.uid() = owner_id and status = 'draft');
+  with check ((select auth.uid()) = owner_id and status = 'draft');
 
 drop policy if exists "Owners update projects" on public.launch_projects;
 create policy "Owners update projects"
   on public.launch_projects for update
   to authenticated
-  using (auth.uid() = owner_id and status = 'draft')
-  with check (auth.uid() = owner_id and status = 'draft');
+  using ((select auth.uid()) = owner_id and status = 'draft')
+  with check ((select auth.uid()) = owner_id and status = 'draft');
 
--- No client delete policy is granted. Service-role credentials remain server-only.
+-- No client delete policy or delete grant is provided.
 grant select on public.profiles to anon, authenticated;
 grant insert, update on public.profiles to authenticated;
 grant select on public.launch_projects to anon, authenticated;
