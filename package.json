@@ -1,0 +1,16 @@
+{
+  "name": "mintos",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "npm --workspace @mintos/web run dev",
+    "build": "npm --workspace @mintos/web run build",
+    "typecheck": "npm --workspace @mintos/web run typecheck"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
