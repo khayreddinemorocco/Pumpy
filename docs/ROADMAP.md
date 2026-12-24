@@ -1,0 +1,29 @@
+# MintOS delivery roadmap
+
+The repository is named **Pumpy**. The product, program, and CI identity are **MintOS**.
+
+## Delivery phases
+
+1. **Foundation** — monorepo, web shell, developer tooling, CI.
+2. **Data and security** — Supabase schema, RLS, server trust boundaries, migrations.
+3. **Wallet and chain integration** — wallet adapter, signature-based ownership verification, devnet RPC.
+4. **Token creation** — reviewed Anchor program, token metadata, launch lifecycle.
+5. **Bonding curve and trading** — pricing math, buy/sell instructions, slippage and transaction handling.
+6. **Accounts and community** — profiles, activity, referrals, rewards ledger.
+7. **Operations console** — moderation, token controls, analytics, audit trail.
+8. **Quality and security** — unit/integration tests, adversarial tests, independent audit remediation.
+9. **Devnet beta** — deployment scripts, monitoring, test users, incident procedures.
+10. **Production readiness** — legal/compliance review, operational controls, audit sign-off, explicit launch approval.
+
+## Release gates
+
+- A phase is not complete merely because placeholder files exist.
+- Smart-contract math and authorization require automated tests.
+- Service-role secrets must remain server-side.
+- Wallet addresses are not proof of ownership; signed challenges must be verified.
+- No mainnet deployment or real-value launch without independent security review and explicit owner approval.
+- Do not store private keys or seed phrases in this repository or application.
+
+## Current status
+
+Phase 1 implementation is being added on feature/mintos-foundation. Phases 2–10 remain planned until implemented and verified.
