@@ -11,20 +11,6 @@ permissions:
   contents: read
 
 jobs:
-  web:
-    name: Web typecheck and build
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Pumpy
-        uses: actions/checkout@v4
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-      - name: Install
-        run: npm install
-      - name: Typecheck
-        run: npm run typecheck
-      - name: Build
-        run: npm run build
+  validate:
+    name: Validate MintOS
+    uses: ./.github/workflows/mintos-validation.yml
