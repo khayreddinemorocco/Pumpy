@@ -71,14 +71,14 @@ drop policy if exists "Owners create projects" on public.launch_projects;
 create policy "Owners create projects"
   on public.launch_projects for insert
   to authenticated
-  with check (auth.uid() = owner_id);
+  with check (auth.uid() = owner_id and status = 'draft');
 
 drop policy if exists "Owners update projects" on public.launch_projects;
 create policy "Owners update projects"
   on public.launch_projects for update
   to authenticated
   using (auth.uid() = owner_id)
-  with check (auth.uid() = owner_id);
+  with check (auth.uid() = owner_id and status = 'draft');
 
 -- Explicit grants complement RLS; no delete or privileged service-role grant is added here.
 grant select on public.profiles to anon, authenticated;
