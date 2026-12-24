@@ -27,3 +27,12 @@ The repository is named **Pumpy**. The product, program, and CI identity are **M
 ## Current status
 
 Phase 1 implementation is being added on feature/mintos-foundation. Phases 2–10 remain planned until implemented and verified.
+
+
+## CI and deployment gate
+
+- `.github/workflows/mintos-ci.yml` invokes the reusable `mintos-validation.yml` workflow.
+- The validation gate checks workspace manifests, installs dependencies, verifies the dependency tree, runs an npm security audit (high severity and above), runs TypeScript checks, and builds the web application.
+- Any future deployment workflow must call `./.github/workflows/mintos-validation.yml` in a job named `validation`, then declare `needs: validation` on every deployment job.
+- Do not add a deployment job that bypasses this gate. Protect the production environment with required reviewers and restrict deployment branches in GitHub settings.
+- npm caching remains disabled until a lockfile is committed. Before relying on reproducible CI, generate and commit the workspace `package-lock.json`, then switch dependency installation to `npm ci` and enable caching.
