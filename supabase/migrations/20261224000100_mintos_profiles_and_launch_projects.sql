@@ -1,4 +1,4 @@
--- MintOS Phase 2: minimal user profile and launch-project data model.
+-- MintOS Phase 2: user profiles and draft-first launch projects.
 -- Apply to a disposable Supabase development project first; never directly to production.
 
 create table if not exists public.profiles (
@@ -37,10 +37,56 @@ create index if not exists launch_projects_published_created_idx
   on public.launch_projects (created_at desc)
   where status = 'published';
 
+-- Keep timestamps authoritative even when writes come from SQL or trusted services.
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+drop trigger if exists profiles_set_updated_at on public.profiles;
+create trigger profiles_set_updated_at
+  before update on public.profiles
+  for each row execute function public.set_updated_at();
+
+drop trigger if exists launch_projects_set_updated_at on public.launch_projects;
+create trigger launch_projects_set_updated_at
+  before update on public.launch_projects
+  for each row execute function public.set_updated_at();
+
+-- Create a minimal profile for each new Auth user without trusting user-editable metadata.
+create or replace function public.handle_new_auth_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.profiles (user_id)
+  values (new.id)
+  on conflict (user_id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created_mintos on auth.users;
+create trigger on_auth_user_created_mintos
+  after insert on auth.users
+  for each row execute function public.handle_new_auth_user();
+
+-- These functions are trigger-only; callers cannot invoke them as RPC functions.
+revoke all on function public.set_updated_at() from public, anon, authenticated;
+revoke all on function public.handle_new_auth_user() from public, anon, authenticated;
+
 alter table public.profiles enable row level security;
 alter table public.launch_projects enable row level security;
 
--- Profiles are publicly readable; users may only create/update their own row.
+-- Profiles expose only public profile fields; never add email or private auth data here.
 drop policy if exists "Profiles are readable" on public.profiles;
 create policy "Profiles are readable"
   on public.profiles for select
@@ -61,6 +107,7 @@ create policy "Users update own profile"
   with check (auth.uid() = user_id);
 
 -- Published projects are public; drafts and archived records are owner-only.
+-- Owner updates are draft-only. Publishing/archiving must be a trusted server workflow.
 drop policy if exists "Published projects or owner can read" on public.launch_projects;
 create policy "Published projects or owner can read"
   on public.launch_projects for select
@@ -77,10 +124,10 @@ drop policy if exists "Owners update projects" on public.launch_projects;
 create policy "Owners update projects"
   on public.launch_projects for update
   to authenticated
-  using (auth.uid() = owner_id)
+  using (auth.uid() = owner_id and status = 'draft')
   with check (auth.uid() = owner_id and status = 'draft');
 
--- Explicit grants complement RLS; no delete or privileged service-role grant is added here.
+-- No client delete policy is granted. Service-role credentials remain server-only.
 grant select on public.profiles to anon, authenticated;
 grant insert, update on public.profiles to authenticated;
 grant select on public.launch_projects to anon, authenticated;
