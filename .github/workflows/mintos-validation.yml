@@ -1,0 +1,50 @@
+name: MintOS Validation
+
+on:
+  workflow_call:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mintos-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout Pumpy
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          # npm cache is intentionally disabled until a committed lockfile exists.
+
+      - name: Validate workspace manifests
+        run: |
+          node -e "const root=require('./package.json'); const web=require('./apps/web/package.json'); if (!root.workspaces?.includes('apps/web')) throw new Error('apps/web workspace is missing'); for (const script of ['typecheck','build']) if (!root.scripts?.[script]) throw new Error('Missing root script: '+script); for (const script of ['typecheck','build']) if (!web.scripts?.[script]) throw new Error('Missing web script: '+script); console.log('Workspace manifests are valid');"
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Verify dependency tree
+        run: npm ls --depth=0
+
+      - name: Check dependency advisories
+        run: npm audit --audit-level=high
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
